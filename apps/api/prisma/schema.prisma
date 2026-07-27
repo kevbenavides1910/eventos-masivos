@@ -1,0 +1,501 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OfficerStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+  VETTED
+}
+
+enum EventStatus {
+  DRAFT
+  ACTIVE
+  CANCELLED
+  FINISHED
+}
+
+enum ApplicationStatus {
+  PENDING
+  CONFIRMED
+  CONFIRMED_BACKUP
+  WAITLISTED
+  CANCELLED
+  REJECTED
+  NO_SHOW
+  ATTENDED
+}
+
+enum DocumentType {
+  ID_FRONT
+  ID_BACK
+  CARRY_PERMIT
+  SECURITY_AGENT_CARD
+  PROFILE_PHOTO
+  OTHER
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  PUSH
+}
+
+enum NotificationType {
+  REGISTER_RECEIVED
+  REGISTER_APPROVED
+  REGISTER_REJECTED
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+  EVENT_CONFIRMED
+  EVENT_BACKUP_CONFIRMED
+  EVENT_CANCELLED
+  SCHEDULE_CHANGED
+  REMINDER_8D
+  REMINDER_3D
+  REMINDER_24H
+  REMINDER_2H
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum UniformType {
+  FORMAL
+  TACTICAL
+  EVENT_BRANDED
+  CIVIL
+}
+
+enum CheckInMethod {
+  QR
+  GPS
+  SIGNATURE
+  PHOTO
+  MANUAL
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  users            User[]
+  roles            Role[]
+  officerProfiles  OfficerProfile[]
+  events           Event[]
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+  messageTemplates MessageTemplate[]
+
+  @@index([deletedAt])
+}
+
+/// Plantillas de mensajes (correo/WhatsApp) editables por organización.
+model MessageTemplate {
+  id             String              @id @default(cuid())
+  organizationId String
+  code           NotificationType
+  channel        NotificationChannel @default(EMAIL)
+  name           String
+  subject        String?
+  body           String
+  isActive       Boolean             @default(true)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code, channel])
+  @@index([organizationId, isActive])
+}
+
+model User {
+  id             String    @id @default(cuid())
+  organizationId String
+  email          String
+  passwordHash   String
+  fullName       String
+  phone          String?
+  emailVerifiedAt DateTime?
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  roles        UserRole[]
+  refreshTokens RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  officerProfile OfficerProfile?
+  statusChanges  OfficerStatusHistory[] @relation("StatusChangedBy")
+  supervisedEvents EventSupervisor[]
+  notesAuthored  OfficerNote[] @relation("NoteAuthor")
+  incidentsAuthored Incident[] @relation("IncidentAuthor")
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId, deletedAt])
+  @@index([email])
+}
+
+model Role {
+  id             String   @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  description    String?
+  isSystem       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id])
+  permissions  RolePermission[]
+  users        UserRole[]
+
+  @@unique([organizationId, code])
+}
+
+model Permission {
+  id          String @id @default(cuid())
+  code        String @unique
+  description String?
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String
+  familyId  String
+  expiresAt DateTime
+  revokedAt DateTime?
+  replacedByTokenId String?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, familyId])
+  @@index([tokenHash])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model OfficerProfile {
+  id                    String        @id @default(cuid())
+  organizationId        String
+  userId                String        @unique
+  fullName              String
+  identification        String
+  birthDate             DateTime
+  email                 String
+  phone                 String
+  address               String
+  bankName              String
+  bankAccountNumber     String
+  sinpeNumber           String
+  emergencyContactName  String
+  emergencyContactPhone String
+  profilePhotoKey       String?
+  status                OfficerStatus @default(PENDING)
+  rating                Decimal       @default(0) @db.Decimal(3, 2)
+  attendanceCount       Int           @default(0)
+  absenceCount          Int           @default(0)
+  cancellationCount     Int           @default(0)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  deletedAt             DateTime?
+
+  organization Organization           @relation(fields: [organizationId], references: [id])
+  user         User                   @relation(fields: [userId], references: [id])
+  documents    OfficerDocument[]
+  statusHistory OfficerStatusHistory[]
+  applications EventApplication[]
+  notes        OfficerNote[]
+  incidents    Incident[]
+
+  @@unique([organizationId, identification])
+  @@index([organizationId, status])
+  @@index([organizationId, deletedAt])
+}
+
+model OfficerStatusHistory {
+  id        String         @id @default(cuid())
+  officerId String
+  fromStatus OfficerStatus?
+  toStatus   OfficerStatus
+  reason    String
+  notes     String?
+  changedById String
+  createdAt DateTime       @default(now())
+
+  officer   OfficerProfile @relation(fields: [officerId], references: [id], onDelete: Cascade)
+  changedBy User           @relation("StatusChangedBy", fields: [changedById], references: [id])
+
+  @@index([officerId, createdAt])
+}
+
+model OfficerDocument {
+  id         String       @id @default(cuid())
+  officerId  String
+  type       DocumentType
+  r2Key      String
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  verifiedAt DateTime?
+  expiresAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  deletedAt  DateTime?
+
+  officer OfficerProfile @relation(fields: [officerId], references: [id], onDelete: Cascade)
+
+  @@index([officerId, type])
+  @@index([deletedAt])
+}
+
+model OfficerNote {
+  id        String   @id @default(cuid())
+  officerId String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  officer OfficerProfile @relation(fields: [officerId], references: [id], onDelete: Cascade)
+  author  User           @relation("NoteAuthor", fields: [authorId], references: [id])
+
+  @@index([officerId, createdAt])
+}
+
+model Incident {
+  id          String   @id @default(cuid())
+  officerId   String
+  authorId    String
+  eventId     String?
+  title       String
+  description String
+  severity    String   @default("MEDIUM")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  officer OfficerProfile @relation(fields: [officerId], references: [id], onDelete: Cascade)
+  author  User           @relation("IncidentAuthor", fields: [authorId], references: [id])
+  event   Event?         @relation(fields: [eventId], references: [id])
+
+  @@index([officerId, createdAt])
+}
+
+model Event {
+  id                      String      @id @default(cuid())
+  organizationId          String
+  name                    String
+  description             String
+  date                    DateTime    @db.Date
+  startTime               DateTime
+  endTime                 DateTime
+  placeName               String
+  address                 String
+  latitude                Decimal?    @db.Decimal(10, 7)
+  longitude               Decimal?    @db.Decimal(10, 7)
+  requiredOfficers        Int
+  uniformType             UniformType
+  paymentAmount           Decimal     @db.Decimal(12, 2)
+  observations            String?
+  coverImageKey           String?
+  autoApproveApplications Boolean     @default(false)
+  status                  EventStatus @default(DRAFT)
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
+  deletedAt               DateTime?
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  supervisors  EventSupervisor[]
+  applications EventApplication[]
+  incidents    Incident[]
+  checkIns     CheckIn[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, date])
+  @@index([deletedAt])
+}
+
+model EventSupervisor {
+  eventId String
+  userId  String
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+}
+
+model EventApplication {
+  id               String            @id @default(cuid())
+  eventId          String
+  officerId        String
+  status           ApplicationStatus @default(PENDING)
+  waitlistPosition Int?
+  notes            String?
+  decisionNotes    String?
+  decidedAt        DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  event   Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  officer OfficerProfile @relation(fields: [officerId], references: [id], onDelete: Cascade)
+  checkIn CheckIn?
+
+  @@unique([eventId, officerId])
+  @@index([eventId, status])
+  @@index([officerId, status])
+  @@index([eventId, waitlistPosition])
+}
+
+model Notification {
+  id             String              @id @default(cuid())
+  organizationId String
+  userId         String
+  type           NotificationType
+  title          String
+  body           String
+  metadata       Json                @default("{}")
+  readAt         DateTime?
+  createdAt      DateTime            @default(now())
+
+  organization Organization           @relation(fields: [organizationId], references: [id])
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries   NotificationDelivery[]
+
+  @@index([userId, readAt, createdAt])
+  @@index([organizationId, type])
+}
+
+model NotificationDelivery {
+  id             String              @id @default(cuid())
+  notificationId String
+  channel        NotificationChannel
+  status         DeliveryStatus      @default(PENDING)
+  providerId     String?
+  errorMessage   String?
+  sentAt         DateTime?
+  createdAt      DateTime            @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId, channel])
+  @@index([status])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  actorId        String?
+  entityType     String
+  entityId       String
+  action         String
+  before         Json?
+  after          Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  actor        User?        @relation(fields: [actorId], references: [id])
+
+  @@index([organizationId, entityType, entityId])
+  @@index([organizationId, createdAt])
+  @@index([actorId])
+}
+
+/// Stub aggregate for future QR/GPS/signature/photo check-in.
+model CheckIn {
+  id                  String         @id @default(cuid())
+  eventId             String
+  applicationId       String         @unique
+  method              CheckInMethod  @default(MANUAL)
+  checkInAt           DateTime?
+  checkOutAt          DateTime?
+  checkInLatitude     Decimal?       @db.Decimal(10, 7)
+  checkInLongitude    Decimal?       @db.Decimal(10, 7)
+  checkInPhotoKey     String?
+  checkOutPhotoKey    String?
+  signatureKey        String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  event       Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  application EventApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+}

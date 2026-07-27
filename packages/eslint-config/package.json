@@ -1,0 +1,12 @@
+{
+  "name": "@eventos-alfa/eslint-config",
+  "version": "0.0.1",
+  "private": true,
+  "main": "index.js",
+  "files": ["index.js"],
+  "peerDependencies": {
+    "eslint": ">=8",
+    "@typescript-eslint/parser": ">=7",
+    "@typescript-eslint/eslint-plugin": ">=7"
+  }
+}

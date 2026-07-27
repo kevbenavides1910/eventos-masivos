@@ -1,0 +1,23 @@
+{
+  "name": "eventos-alfa",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @eventos-alfa/api prisma:generate",
+    "db:migrate": "pnpm --filter @eventos-alfa/api prisma:migrate",
+    "db:seed": "pnpm --filter @eventos-alfa/api prisma:seed",
+    "db:studio": "pnpm --filter @eventos-alfa/api prisma:studio",
+    "dev:worker": "pnpm --filter @eventos-alfa/api dev:worker",
+    "start:worker": "pnpm --filter @eventos-alfa/api start:worker",
+    "format": "prettier --write \"**/*.{ts,tsx,md,json}\""
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.2"
+  }
+}

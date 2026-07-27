@@ -1,0 +1,13 @@
+﻿@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@import '../design-system/tokens.css';
+
+* { border-color: rgb(var(--border)); }
+body { background: rgb(var(--background)); color: rgb(var(--foreground)); font-feature-settings: "ss01", "cv02"; }
+@layer components {
+  .surface { @apply rounded-2xl border bg-[rgb(var(--card))] shadow-card; }
+  .muted { @apply text-slate-500 dark:text-slate-400; }
+  .focus-ring { @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2; }
+}
+
