@@ -15,9 +15,37 @@ export class UsersService {
     private readonly audit: AuditService,
   ) {}
 
-  async list(orgId: string, query: { page?: number | string; limit?: number | string }) {
+  async list(
+    orgId: string,
+    query: {
+      page?: number | string;
+      limit?: number | string;
+      q?: string;
+      role?: string;
+    },
+  ) {
     const { page, limit } = paginationSchema.parse(query);
-    const where = { organizationId: orgId, deletedAt: null };
+    const q = query.q?.trim();
+    const role = query.role?.trim();
+    const where = {
+      organizationId: orgId,
+      deletedAt: null,
+      ...(q
+        ? {
+            OR: [
+              { fullName: { contains: q, mode: 'insensitive' as const } },
+              { email: { contains: q, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+      ...(role
+        ? {
+            roles: {
+              some: { role: { code: role } },
+            },
+          }
+        : {}),
+    };
     const [total, data] = await this.prisma.$transaction([
       this.prisma.user.count({ where }),
       this.prisma.user.findMany({

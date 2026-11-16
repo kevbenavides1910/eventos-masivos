@@ -154,8 +154,18 @@ export function useMarkAttendance() {
   });
 }
 
-export const useUsers = () =>
-  useQuery({ queryKey: ['users'] as const, queryFn: () => api<any>('/users') });
+export const useUsers = (params?: { q?: string; role?: string }) => {
+  const q = params?.q?.trim() ?? '';
+  const role = params?.role?.trim() ?? '';
+  const search = new URLSearchParams();
+  search.set('limit', '100');
+  if (q) search.set('q', q);
+  if (role) search.set('role', role);
+  return useQuery({
+    queryKey: ['users', q, role] as const,
+    queryFn: () => api<any>(`/users?${search.toString()}`),
+  });
+};
 
 export const useRoles = () =>
   useQuery({ queryKey: ['roles'] as const, queryFn: () => api<any>('/roles') });

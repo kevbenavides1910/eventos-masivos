@@ -20,7 +20,7 @@ export class UsersController {
   @RequirePermissions(Permission.USERS_READ)
   async list(
     @CurrentUser() user: AuthUser,
-    @Query() query: { page?: string; limit?: string },
+    @Query() query: { page?: string; limit?: string; q?: string; role?: string },
   ) {
     return this.users.list(user.organizationId, query);
   }

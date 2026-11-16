@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
-import { Download } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { SystemRole } from '@eventos-alfa/shared';
-import { Button, Card, CardContent, Select, Table } from '@/components/ui';
+import { Button, Card, CardContent, Input, Select, Table } from '@/components/ui';
 import { EmptyState, PageHeader, StatusBadge } from '@/components/shared';
 import {
   useAssignUserRoles,
@@ -18,72 +18,127 @@ import {
 const unwrap = (data: any) => (Array.isArray(data) ? data : (data?.data ?? []));
 
 export function UsersAdmin() {
-  const { data, isLoading } = useUsers();
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const { data, isLoading, isFetching } = useUsers({
+    q: debouncedSearch,
+    role: roleFilter || undefined,
+  });
   const { data: rolesData } = useRoles();
   const assign = useAssignUserRoles();
   const rows = unwrap(data);
   const roles = Array.isArray(rolesData) ? rolesData : unwrap(rolesData);
+  const roleOptions = roles.length
+    ? roles
+    : Object.values(SystemRole).map((code) => ({ code, name: code }));
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
   return (
     <>
       <PageHeader title="Usuarios" description="Gestión de acceso y roles de la organización." />
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            size={16}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+          <Input
+            className="pl-9"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nombre o correo…"
+            aria-label="Buscar usuarios"
+          />
+        </div>
+        <Select
+          className="w-full sm:w-52"
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value)}
+          aria-label="Filtrar por rol"
+        >
+          <option value="">Todos los roles</option>
+          {roleOptions.map((r: any) => (
+            <option key={r.code} value={r.code}>
+              {r.name ?? r.code}
+            </option>
+          ))}
+        </Select>
+      </div>
       <Card>
         <CardContent>
           {isLoading ? (
             <p className="muted text-sm">Cargando…</p>
           ) : rows.length ? (
-            <Table>
-              <thead>
-                <tr className="border-b text-xs uppercase muted">
-                  <th className="pb-3">Usuario</th>
-                  <th>Correo</th>
-                  <th>Roles</th>
-                  <th>Asignar</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((u: any) => (
-                  <tr key={u.id} className="border-b last:border-0">
-                    <td className="py-4 font-medium">{u.fullName}</td>
-                    <td>{u.email}</td>
-                    <td className="space-x-1">
-                      {(u.roles ?? []).map((r: any) => (
-                        <StatusBadge key={r.code ?? r.role?.code} status={r.code ?? r.role?.code ?? 'ADMIN'} />
-                      ))}
-                    </td>
-                    <td>
-                      <Select
-                        className="w-40"
-                        defaultValue=""
-                        onChange={(e) => {
-                          if (!e.target.value) return;
-                          assign.mutate(
-                            { id: u.id, roleCodes: [e.target.value] },
-                            {
-                              onSuccess: () => toast.success('Rol actualizado'),
-                              onError: (err) =>
-                                toast.error(err instanceof Error ? err.message : 'Error'),
-                            },
-                          );
-                        }}
-                      >
-                        <option value="">Cambiar rol…</option>
-                        {(roles.length
-                          ? roles
-                          : Object.values(SystemRole).map((code) => ({ code, name: code }))
-                        ).map((r: any) => (
-                          <option key={r.code} value={r.code}>
-                            {r.name ?? r.code}
-                          </option>
-                        ))}
-                      </Select>
-                    </td>
+            <>
+              <p className="mb-3 text-xs muted">
+                {rows.length} resultado{rows.length === 1 ? '' : 's'}
+                {isFetching ? ' · actualizando…' : ''}
+              </p>
+              <Table>
+                <thead>
+                  <tr className="border-b text-xs uppercase muted">
+                    <th className="pb-3">Usuario</th>
+                    <th>Correo</th>
+                    <th>Roles</th>
+                    <th>Asignar</th>
                   </tr>
-                ))}
-              </tbody>
-            </Table>
+                </thead>
+                <tbody>
+                  {rows.map((u: any) => (
+                    <tr key={u.id} className="border-b last:border-0">
+                      <td className="py-4 font-medium">{u.fullName}</td>
+                      <td>{u.email}</td>
+                      <td className="space-x-1">
+                        {(u.roles ?? []).map((r: any) => (
+                          <StatusBadge
+                            key={r.code ?? r.role?.code}
+                            status={r.code ?? r.role?.code ?? 'ADMIN'}
+                          />
+                        ))}
+                      </td>
+                      <td>
+                        <Select
+                          className="w-40"
+                          defaultValue=""
+                          onChange={(e) => {
+                            if (!e.target.value) return;
+                            assign.mutate(
+                              { id: u.id, roleCodes: [e.target.value] },
+                              {
+                                onSuccess: () => toast.success('Rol actualizado'),
+                                onError: (err) =>
+                                  toast.error(err instanceof Error ? err.message : 'Error'),
+                              },
+                            );
+                          }}
+                        >
+                          <option value="">Cambiar rol…</option>
+                          {roleOptions.map((r: any) => (
+                            <option key={r.code} value={r.code}>
+                              {r.name ?? r.code}
+                            </option>
+                          ))}
+                        </Select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </>
           ) : (
-            <EmptyState title="Sin usuarios" />
+            <EmptyState
+              title="Sin resultados"
+              description={
+                debouncedSearch || roleFilter
+                  ? 'Prueba otro término o limpia el filtro de rol.'
+                  : 'Cuando haya usuarios aparecerán aquí.'
+              }
+            />
           )}
         </CardContent>
       </Card>
